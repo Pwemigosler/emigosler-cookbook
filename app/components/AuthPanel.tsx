@@ -46,6 +46,18 @@ export default function AuthPanel({ onAuthSuccess }: Props) {
 
         if (error) throw error;
 
+        if (data.user) {
+          const { error: profileError } = await supabase.from("profiles").upsert(
+            {
+              id: data.user.id,
+              username: username,
+            },
+            { onConflict: "id" }
+          );
+
+          if (profileError) throw profileError;
+        }
+
         if (data.user && !data.session) {
           setMessage("Check your email to confirm your account.");
         } else {
