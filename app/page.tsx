@@ -1150,10 +1150,17 @@ export default function Home() {
     setStatus("Generating recipe with AI...");
 
     try {
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError || !sessionData.session?.access_token) {
+        setStatus("Session missing or expired. Please sign in again.");
+        return;
+      }
+
       const response = await fetch("/api/generate", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          Authorization: `Bearer ${sessionData.session.access_token}`,
         },
         body: (() => {
           const chosenCategory = category.trim();
