@@ -49,12 +49,12 @@ function withTimeout<T>(thenable: PromiseLike<T>, ms: number, label: string): Pr
       reject(new Error(`${label} timed out after ${ms}ms`));
     }, ms);
 
-    thenable
+    Promise.resolve(thenable)
       .then((value) => {
         clearTimeout(timer);
         resolve(value);
       })
-      .catch((err) => {
+      .catch((err: unknown) => {
         clearTimeout(timer);
         reject(err);
       });
@@ -78,7 +78,7 @@ function parseGeneratedRecipe(payload: any): { title: string; content: string } 
   }
 
   // Your current API returns: { recipe: "Title: ...\n\nIngredients: ..." }
-  const recipeText =
+  const recipeText: string =
     (payload && typeof payload.recipe === "string" && payload.recipe) ||
     (payload && typeof payload.text === "string" && payload.text) ||
     "";
@@ -372,7 +372,9 @@ export default function Home() {
 
       setStatus("Profile saved.");
       setShowProfileEditor(false);
-      await loadProfile(authUserId);
+      if (authUserId) {
+        await loadProfile(authUserId);
+      }
     } catch (e: any) {
       setStatus(`Profile save crashed: ${e?.message ?? String(e)}`);
     } finally {
@@ -1504,7 +1506,6 @@ export default function Home() {
           <RecipeList
             recipes={listView === "my" ? recipes : communityRecipes}
             filteredRecipes={listView === "my" ? filteredRecipes : filteredCommunityRecipes}
-            communityRecipes={[]}
             busy={busy}
             CATEGORY_OPTIONS={CATEGORY_OPTIONS}
             DIETARY_OPTIONS={DIETARY_OPTIONS}

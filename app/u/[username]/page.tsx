@@ -38,12 +38,12 @@ function withTimeout<T>(thenable: PromiseLike<T>, ms: number, label: string): Pr
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
 
-    thenable
+    Promise.resolve(thenable)
       .then((value) => {
         clearTimeout(timer);
         resolve(value);
       })
-      .catch((err) => {
+      .catch((err: unknown) => {
         clearTimeout(timer);
         reject(err);
       });
@@ -253,103 +253,4 @@ export default function UserProfilePage() {
       </div>
     </div>
   );
-}
-
-// Option B (Step 1): Likes helpers
-async function loadLikesForRecipeIds(recipeIds: string[]) {
-  if (!authUserId) return;
-
-  const ids = Array.from(new Set(recipeIds.filter((id) => (id ?? "").trim().length > 0)));
-  if (ids.length === 0) return;
-
-  try {
-    const { data, error } = await withTimeout(
-      supabase
-        .from("recipe_likes")
-        .select("recipe_id, user_id")
-        .in("recipe_id", ids),
-      10_000,
-      "Load likes"
-    );
-
-    if (error) {
-      // Non-fatal
-      setStatus((prev) => `${prev} (Likes load failed: ${error.message})`);
-      return;
-    }
-
-    const rows = (data ?? []) as Array<{ recipe_id: string; user_id: string }>;
-
-    const counts: Record<string, number> = {};
-    const mine: Record<string, boolean> = {};
-
-    for (const id of ids) {
-      counts[id] = 0;
-      mine[id] = false;
-    }
-
-    for (const row of rows) {
-      const rid = (row.recipe_id ?? "").toString();
-      if (!rid) continue;
-      counts[rid] = (counts[rid] ?? 0) + 1;
-      if (row.user_id === authUserId) mine[rid] = true;
-    }
-
-    setLikeCounts((prev) => ({ ...prev, ...counts }));
-    setLikedByMe((prev) => ({ ...prev, ...mine }));
-  } catch (e: any) {
-    setStatus((prev) => `${prev} (Likes load crashed: ${e?.message ?? String(e)})`);
-  }
-}
-
-async function toggleLike(recipeId: string, nextLiked: boolean) {
-  if (!authUserId) {
-    setStatus("Please log in to like recipes.");
-    return;
-  }
-
-  const id = (recipeId ?? "").trim();
-  if (!id) return;
-
-  setIsSaving(true);
-
-  try {
-    if (nextLiked) {
-      const { error } = await withTimeout(
-        supabase.from("recipe_likes").insert({ recipe_id: id, user_id: authUserId }),
-        10_000,
-        "Like"
-      );
-
-      if (error) {
-        setStatus(`Like failed: ${error.message}`);
-        return;
-      }
-
-      setStatus("Liked");
-    } else {
-      const { error } = await withTimeout(
-        supabase
-          .from("recipe_likes")
-          .delete()
-          .eq("recipe_id", id)
-          .eq("user_id", authUserId),
-        10_000,
-        "Unlike"
-      );
-
-      if (error) {
-        setStatus(`Unlike failed: ${error.message}`);
-        return;
-      }
-
-      setStatus("Unliked");
-    }
-
-    await loadLikesForRecipeIds([id]);
-  } catch (e: any) {
-    setStatus(`Like toggle crashed: ${e?.message ?? String(e)}`);
-  } finally {
-    setIsSaving(false);
-  }
 }
