@@ -1,0 +1,66 @@
+# Query: /api/generate
+# ContextLines: 1
+
+app/api/generate/route.ts:
+```ts
+const rawRecipeText = recipe;
+
+  // Very small parser for the common format:
+  // "Title: ...\n\nIngredients:...\n\nInstructions:..."
+  let title = "AI Generated Recipe";
+  let content = rawRecipeText;
+
+  const titleMatch = rawRecipeText.match(/^Title:\s*(.+)$/m);
+  if (titleMatch?.[1]) title = titleMatch[1].trim();
+
+  // Remove the Title line from content so the textarea is cleaner
+  content = rawRecipeText.replace(/^Title:\s*.+\n?/m, "").trim();
+
+  return NextResponse.json({
+    title,
+    content,
+    recipe: rawRecipeText,
+  });
+```
+
+app/page.tsx:
+```ts
+async function generateWithAI() {
+    if (isGenerating) return;
+
+    try {
+      setIsGenerating(true);
+      setStatus("Generating recipe with AI...");
+
+      // Use whatever the user typed as the prompt. Prefer Title, then Content.
+      const prompt = (title ?? "").trim() || (content ?? "").trim() || "Give me a simple family-friendly dinner recipe.";
+
+      const response = await fetch("/api/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt }),
+      });
+
+      if (!response.ok) {
+        const text = await response.text().catch(() => "");
+        throw new Error(`API returned ${response.status}: ${text}`);
+      }
+
+      const data = await response.json();
+
+      // Expect { title, content } from the API, but keep fallbacks.
+      const nextTitle = (data?.title ?? "AI Generated Recipe").toString();
+      const nextContent = (data?.content ?? data?.recipe ?? "").toString();
+
+      setTitle(nextTitle);
+      setContent(nextContent);
+      setIsAiGenerated(true);
+      setStatus("AI recipe generated.");
+    } catch (err: any) {
+      console.error("AI generate failed", err);
+      setStatus(`AI generation failed: ${err?.message ?? "Unknown error"}`);
+    } finally {
+      setIsGenerating(false);
+    }
+  }
+```
