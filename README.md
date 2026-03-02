@@ -56,3 +56,43 @@ Optional Ollama settings:
 Notes:
 - When using OpenAI, `OPENAI_API_KEY` must be set.
 - The `/api/generate` route requires a logged-in Supabase user and is rate limited.
+
+
+## Environment Template (.env.example)
+
+Create a file in the project root named `.env.example` with the following contents:
+
+```bash
+# === AI Provider Switch ===
+USE_OLLAMA=true
+
+# === Ollama Settings (Local Development) ===
+OLLAMA_BASE_URL=http://localhost:11434
+OLLAMA_MODEL=llama3.2
+
+# === OpenAI (Production) ===
+OPENAI_API_KEY=your_openai_api_key_here
+
+# === Supabase ===
+NEXT_PUBLIC_SUPABASE_URL=your_supabase_url_here
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key_here
+```
+
+Notes:
+- Never commit real secrets to Git.
+- `.env.local` should remain in `.gitignore`.
+- Use `.env.example` only as a template.
+
+---
+
+## Production Deployment Checklist
+
+Before deploying to production:
+
+- [ ] Set `USE_OLLAMA=false`
+- [ ] Add `OPENAI_API_KEY` in production environment
+- [ ] Add Supabase URL and Anon Key
+- [ ] Verify Supabase RLS policies are enabled
+- [ ] Confirm rate limiting is functioning
+- [ ] Test `/api/generate` endpoint
+- [ ] Ensure no secrets are committed to Git history

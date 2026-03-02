@@ -45,7 +45,7 @@ const RATE_LIMIT = 10;
 const RATE_WINDOW_MS = 60 * 60 * 1000; // 1 hour
 
 const SYSTEM_PROMPT =
-  "You are a professional chef. Return recipes in this format:\n\nTitle: <recipe title>\n\nIngredients:\n- item\n- item\n\nInstructions:\n1. Step\n2. Step\n";
+  "You are a professional chef. Follow the user's request and return ONLY a recipe in the exact format below. Do not add commentary, headings, or extra sections.\n\nTitle: <recipe title>\nCategory: <one short category, e.g. Breakfast, Dinner, Dessert, Snack>\nDietary: <comma-separated tags, e.g. Vegetarian, Vegan, Gluten-Free, Dairy-Free, Low-Carb, None>\nServings: <number>\n\nIngredients:\n- <ingredient>\n- <ingredient>\n\nInstructions:\n1. <step>\n2. <step>\n\nTips:\n- <optional tip>\n- <optional tip>\n";
 
 function getRequestIp(req: Request): string {
   const forwarded = req.headers.get("x-forwarded-for");
