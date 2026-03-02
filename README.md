@@ -34,3 +34,25 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## AI Provider Configuration
+
+This app supports two AI providers:
+
+- OpenAI (default / production)
+- Ollama (local development)
+
+### Environment variables
+
+In `.env.local`:
+
+- `USE_OLLAMA=true` to use Ollama
+- `USE_OLLAMA=false` (or omit) to use OpenAI
+
+Optional Ollama settings:
+
+- `OLLAMA_BASE_URL=http://localhost:11434`
+- `OLLAMA_MODEL=llama3.2`
+
+Notes:
+- When using OpenAI, `OPENAI_API_KEY` must be set.
+- The `/api/generate` route requires a logged-in Supabase user and is rate limited.

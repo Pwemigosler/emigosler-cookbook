@@ -31,7 +31,11 @@ class InMemoryRateLimiter implements RateLimiter {
 
     current.count += 1;
     this.buckets.set(key, current);
-    return { allowed: true, remaining: Math.max(0, limit - current.count), resetAt: current.resetAt };
+    return {
+      allowed: true,
+      remaining: Math.max(0, limit - current.count),
+      resetAt: current.resetAt,
+    };
   }
 }
 
@@ -39,6 +43,9 @@ class InMemoryRateLimiter implements RateLimiter {
 const rateLimiter: RateLimiter = new InMemoryRateLimiter();
 const RATE_LIMIT = 10;
 const RATE_WINDOW_MS = 60 * 60 * 1000; // 1 hour
+
+const SYSTEM_PROMPT =
+  "You are a professional chef. Return recipes in this format:\n\nTitle: <recipe title>\n\nIngredients:\n- item\n- item\n\nInstructions:\n1. Step\n2. Step\n";
 
 function getRequestIp(req: Request): string {
   const forwarded = req.headers.get("x-forwarded-for");
@@ -100,12 +107,76 @@ function rateLimitHeaders(result: RateLimitResult): Record<string, string> {
   };
 }
 
+function isUsingOllama(): boolean {
+  const flag = (process.env.USE_OLLAMA ?? "").toLowerCase();
+  // Treat "1", "true", "yes" as enabled.
+  return flag === "1" || flag === "true" || flag === "yes";
+}
+
+type OllamaChatMessage = {
+  role: "system" | "user" | "assistant";
+  content: string;
+};
+
+type OllamaChatResponse = {
+  message?: { role?: string; content?: string };
+};
+
+async function generateWithOllama(prompt: string): Promise<string> {
+  const baseUrl = (process.env.OLLAMA_BASE_URL ?? "http://localhost:11434").replace(/\/$/, "");
+  const model = process.env.OLLAMA_MODEL ?? "llama3.2";
+
+  const res = await fetch(`${baseUrl}/api/chat`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model,
+      stream: false,
+      messages: [
+        { role: "system", content: SYSTEM_PROMPT },
+        { role: "user", content: prompt },
+      ] satisfies OllamaChatMessage[],
+    }),
+  });
+
+  if (!res.ok) {
+    const bodyText = await res.text().catch(() => "");
+    const err: any = new Error(`Ollama error: ${res.status}`);
+    err.status = res.status;
+    err.body = bodyText;
+    throw err;
+  }
+
+  const json = (await res.json()) as OllamaChatResponse;
+  return json.message?.content ?? "";
+}
+
+async function generateWithOpenAI(prompt: string): Promise<string> {
+  // Read env var at request-time (avoids stale values during dev reloads)
+  const apiKey = process.env.OPENAI_API_KEY;
+
+  if (!apiKey) {
+    console.error("OPENAI_API_KEY is missing");
+    throw Object.assign(new Error("Missing OPENAI_API_KEY"), { status: 500 });
+  }
+
+  const openai = new OpenAI({ apiKey });
+
+  const completion = await openai.chat.completions.create({
+    model: "gpt-4o-mini",
+    temperature: 0.7,
+    messages: [
+      { role: "system", content: SYSTEM_PROMPT },
+      { role: "user", content: prompt },
+    ],
+  });
+
+  return completion.choices[0]?.message?.content ?? "";
+}
+
 // Optional: make it obvious this route only supports POST
 export async function GET() {
-  return NextResponse.json(
-    { error: "Method Not Allowed. Use POST." },
-    { status: 405 }
-  );
+  return NextResponse.json({ error: "Method Not Allowed. Use POST." }, { status: 405 });
 }
 
 export async function POST(req: Request) {
@@ -124,19 +195,7 @@ export async function POST(req: Request) {
       );
     }
 
-    // Read env var at request-time (avoids stale values during dev reloads)
-    const apiKey = process.env.OPENAI_API_KEY;
-
-    if (!apiKey) {
-      console.error("OPENAI_API_KEY is missing");
-      return NextResponse.json(
-        { error: "Internal server error." },
-        { status: 500 }
-      );
-    }
     console.log("/api/generate request received");
-
-    const openai = new OpenAI({ apiKey });
 
     const body = await req.json().catch(() => ({}));
     const prompt = body?.prompt;
@@ -148,23 +207,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Prompt too long." }, { status: 400 });
     }
 
-    const completion = await openai.chat.completions.create({
-      model: "gpt-4o-mini",
-      temperature: 0.7,
-      messages: [
-        {
-          role: "system",
-          content:
-            "You are a professional chef. Return recipes in this format:\n\nTitle: <recipe title>\n\nIngredients:\n- item\n- item\n\nInstructions:\n1. Step\n2. Step\n",
-        },
-        {
-          role: "user",
-          content: prompt,
-        },
-      ],
-    });
-
-    const text = completion.choices[0]?.message?.content ?? "";
+    const text = isUsingOllama()
+      ? await generateWithOllama(prompt)
+      : await generateWithOpenAI(prompt);
 
     return NextResponse.json(
       { recipe: text },
@@ -175,11 +220,13 @@ export async function POST(req: Request) {
     const status = error?.status ?? error?.response?.status;
     const message = error?.message ?? "AI generation failed";
 
-    console.error("AI ERROR:", { status, message });
+    console.error("AI ERROR:", { status, message, body: error?.body });
 
-    return NextResponse.json(
-      { error: "Failed to generate recipe." },
-      { status: 500 }
-    );
+    // If we have a meaningful upstream status, surface a sane status code.
+    // (We still keep the client message generic.)
+    const httpStatus =
+      typeof status === "number" && status >= 400 && status < 600 ? status : 500;
+
+    return NextResponse.json({ error: "Failed to generate recipe." }, { status: httpStatus });
   }
 }
